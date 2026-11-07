@@ -41,6 +41,7 @@ if (($id = int_query('article', 0, 0, PHP_INT_MAX)) > 0) {
         'alerts' => ['Scam alerts | MoneyMentor', 'The latest scams going round, the red flags to look for and what to do.'],
         'help-now' => ['Got scammed? Do this now | MoneyMentor', 'What to do in the first hour after sharing a code or sending money to a scammer.'],
         'verify' => ['Check before you trust | MoneyMentor', 'Check a suspicious message, a loan app or an investment before you act.'],
+        'simulator' => ['Can you spot the scam? | MoneyMentor', 'Six real-life scams in a pretend phone. Answer the call, read the text, and see what happens.'],
     ];
     $page = str_field($_GET, 'page', 20);
     if (isset($pages[$page])) {

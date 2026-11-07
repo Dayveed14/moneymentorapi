@@ -50,4 +50,15 @@ foreach ($stmt->fetchAll() as $row) {
     ];
 }
 
-json_out(['success' => true, 'lessons' => $lessons, 'quizzes' => $quizzes]);
+// Days (UTC) with any learning in the last 60 days, for the learning streak
+$stmt = $pdo->prepare('
+    SELECT DISTINCT d FROM (
+        SELECT DATE(completed_at) AS d FROM lesson_progress WHERE user_id = ? AND completed_at >= UTC_TIMESTAMP() - INTERVAL 60 DAY
+        UNION
+        SELECT DATE(created_at) AS d FROM quiz_attempts WHERE user_id = ? AND created_at >= UTC_TIMESTAMP() - INTERVAL 60 DAY
+    ) days ORDER BY d DESC
+');
+$stmt->execute([$user['id'], $user['id']]);
+$activeDays = array_map('strval', $stmt->fetchAll(PDO::FETCH_COLUMN));
+
+json_out(['success' => true, 'lessons' => $lessons, 'quizzes' => $quizzes, 'active_days' => $activeDays]);
