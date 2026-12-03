@@ -8,7 +8,7 @@ declare(strict_types=1);
  *
  * Bump SCHEMA_VERSION whenever schema.sql or the steps below change.
  */
-const SCHEMA_VERSION = '6';
+const SCHEMA_VERSION = '7';
 
 function run_migrations(PDO $pdo, callable $out): void
 {
@@ -35,6 +35,11 @@ function run_migrations(PDO $pdo, callable $out): void
             'published_date' => 'DATETIME NULL',
             'created_at' => 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP',
             'updated_at' => 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP',
+            'image_credit' => 'VARCHAR(160) NULL',
+            'image_credit_url' => 'VARCHAR(300) NULL',
+            'image_source_url' => 'VARCHAR(300) NULL',
+            'ai_generated' => 'TINYINT(1) NOT NULL DEFAULT 0',
+            'review_notes' => 'TEXT NULL',
         ],
         'contact_messages' => [
             'reply' => 'TEXT NULL',

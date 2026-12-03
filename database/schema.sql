@@ -24,6 +24,11 @@ CREATE TABLE IF NOT EXISTS articles (
   status ENUM('draft', 'published') NOT NULL DEFAULT 'draft',
   published_date DATETIME NULL,
   view_count INT UNSIGNED NOT NULL DEFAULT 0,
+  image_credit VARCHAR(160) NULL,             -- photographer, for stock photos (e.g. from Pexels)
+  image_credit_url VARCHAR(300) NULL,         -- photographer's profile link
+  image_source_url VARCHAR(300) NULL,         -- the photo's own page, so the same photo isn't reused
+  ai_generated TINYINT(1) NOT NULL DEFAULT 0, -- drafted by AI: review before publishing
+  review_notes TEXT NULL,                     -- facts the AI says an editor should check
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   INDEX idx_articles_listing (status, published_date),

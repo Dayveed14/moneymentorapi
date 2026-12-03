@@ -11,7 +11,8 @@ if ($id < 1) {
 }
 
 $stmt = db()->prepare("
-    SELECT a.id, a.title, a.summary, a.body, a.image_path, a.category, a.status,
+    SELECT a.id, a.title, a.summary, a.body, a.image_path, a.image_credit, a.image_credit_url, a.category, a.status,
+           a.ai_generated, a.review_notes,
            a.published_date, a.view_count, u.name AS author_name, " . READING_MINUTES_SQL . " AS reading_minutes
     FROM articles a
     LEFT JOIN users u ON u.id = a.author_id
@@ -24,6 +25,13 @@ $article = $stmt->fetch();
 $isAdmin = (current_user()['role'] ?? null) === 'admin';
 if (!$article || ($article['status'] !== 'published' && !$isAdmin)) {
     fail('Article not found.', 404);
+}
+
+// Review notes are for editors only
+if (!$isAdmin) {
+    unset($article['review_notes'], $article['ai_generated']);
+} else {
+    $article['ai_generated'] = (bool) $article['ai_generated'];
 }
 
 if ($article['status'] === 'published') {

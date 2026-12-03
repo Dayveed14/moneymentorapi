@@ -6,7 +6,7 @@ require_once __DIR__ . '/cloudinary.php';
 // Keep in sync with ARTICLE_CATEGORIES in the frontend (src/lib/articles.js)
 const ARTICLE_CATEGORIES = [
     'Budgeting', 'Savings', 'Investing', 'Debt Management', 'Financial Planning',
-    'Retirement', 'Tax Planning', 'Insurance', 'Credit Cards', 'Real Estate',
+    'Retirement', 'Tax Planning', 'Insurance', 'Credit Cards', 'Real Estate', 'Scams & Fraud',
 ];
 
 // 5 MB keeps each image row under TiDB Cloud's default 6 MiB row-size limit
@@ -22,6 +22,11 @@ function format_article(array $row): array
     foreach (['id', 'view_count', 'reading_minutes', 'author_id'] as $intField) {
         if (array_key_exists($intField, $row) && $row[$intField] !== null) {
             $row[$intField] = (int) $row[$intField];
+        }
+    }
+    foreach (['ai_generated', 'has_image'] as $boolField) {
+        if (array_key_exists($boolField, $row)) {
+            $row[$boolField] = (bool) $row[$boolField];
         }
     }
     return $row;
@@ -50,23 +55,37 @@ function store_uploaded_image(array $file): array
         fail('That image is too large. The maximum is 5MB.');
     }
 
-    $mime = (new finfo(FILEINFO_MIME_TYPE))->file($file['tmp_name']);
-    if (!in_array($mime, ALLOWED_IMAGE_TYPES, true) || @getimagesize($file['tmp_name']) === false) {
-        fail('Please upload a JPEG, PNG or WebP image.');
-    }
+    $mime = image_mime($file['tmp_name']) ?? fail('Please upload a JPEG, PNG or WebP image.');
 
+    try {
+        return store_image_file($file['tmp_name'], $mime);
+    } catch (Throwable $e) {
+        error_log('[moneymentor] ' . $e->getMessage());
+        fail('The image couldn\'t be uploaded right now. Please try again in a moment.', 502);
+    }
+}
+
+/** The file's real image type if it's an allowed, readable image; otherwise null. */
+function image_mime(string $path): ?string
+{
+    $mime = (new finfo(FILEINFO_MIME_TYPE))->file($path);
+    return in_array($mime, ALLOWED_IMAGE_TYPES, true) && @getimagesize($path) !== false ? $mime : null;
+}
+
+/**
+ * Stores an already-checked image file: on Cloudinary when configured,
+ * otherwise in the database. Shared by uploads, the seeding script and AI drafts.
+ * Throws on failure.
+ */
+function store_image_file(string $path, string $mime): array
+{
     if (cloudinary_config()) {
-        try {
-            $up = cloudinary_upload($file['tmp_name'], $mime);
-            return ['path' => $up['url'], 'public_id' => $up['public_id']];
-        } catch (Throwable $e) {
-            error_log('[moneymentor] ' . $e->getMessage());
-            fail('The image couldn\'t be uploaded right now. Please try again in a moment.', 502);
-        }
+        $up = cloudinary_upload($path, $mime);
+        return ['path' => $up['url'], 'public_id' => $up['public_id']];
     }
 
     // No Cloudinary configured: keep the image in the database
-    $data = file_get_contents($file['tmp_name']);
+    $data = file_get_contents($path);
     $stmt = db()->prepare('INSERT INTO article_images (mime, byte_size, data) VALUES (?, ?, ?)');
     $stmt->bindValue(1, $mime);
     $stmt->bindValue(2, strlen($data), PDO::PARAM_INT);

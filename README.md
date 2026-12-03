@@ -63,6 +63,8 @@ Dockerfile, docker-compose.yml, render.yaml
 | GET/POST | `/api/questions.php` | logged in | My "Ask an expert" questions / ask one (5 a day) |
 | GET | `/api/get_faq.php?topic&search` | anyone | Answered questions an admin made public (no names) |
 | GET/POST | `/api/admin_questions.php?status&page` | admin | Questions / `{action: answer\|set_public\|delete}`. Answers are emailed |
+| GET/POST | `/api/admin_ai_articles.php` | admin | AI/photo status / `{action: ideas\|draft\|new_photo}` |
+| GET | `/api/cron_draft_articles.php?key=CRON_SECRET&count=1` | secret key | Scheduled AI drafts (for cron-job.org) |
 | GET | `/api/get_lesson_videos.php?module=` | anyone | `{lesson_id: youtube_id}` |
 | POST | `/api/admin_lesson_videos.php` | admin | `{module, lesson, url}`; any YouTube link, empty removes it |
 | POST | `/api/admin_newsletter.php` | admin | `{action: test\|send, subject, body}` |
@@ -85,6 +87,50 @@ columns, then remembers the version in `storage/schema-version`, so later reques
 On Render the same steps also run at start-up. To run them by hand and see each step:
 `php bin/migrate.php` (XAMPP: `C:\xampp\php\php.exe bin\migrate.php`). Set `AUTO_MIGRATE=false`
 to turn the automatic upgrade off.
+
+## Filling the articles page (starter pack, photos and AI drafts)
+
+### 1. Get the keys
+- **Pexels (free photos):** sign up at https://www.pexels.com/api/ → "Your API key". Set `PEXELS_API_KEY`.
+  The site credits each photographer under the photo and says "Photos provided by Pexels" on the Articles page, as Pexels asks.
+- **Claude (AI drafts, optional):** create a key at https://console.anthropic.com → API keys, and add billing credit. Set `ANTHROPIC_API_KEY`.
+  Each draft is one API call; you pay per use. `ANTHROPIC_MODEL` defaults to `claude-sonnet-5-5`.
+- Photos are uploaded to Cloudinary when `CLOUDINARY_URL` is set (otherwise stored in the database, fine for XAMPP).
+
+### 2. Load the 21 starter articles
+`database/articles.json` holds 21 original articles written for MoneyMentor (scams, saving, budgeting, debt,
+investing, pension, the 2026 tax changes, health insurance, land buying, family support). Load them with:
+
+```
+php bin/seed_articles.php                 # publish all, each with a Pexels photo
+php bin/seed_articles.php --dry-run       # see what would happen first
+php bin/seed_articles.php --status=draft  # add as drafts to review first
+php bin/seed_articles.php --no-photos     # without photos
+```
+On XAMPP: `C:\xampp\php\php.exe bin\seed_articles.php`. It skips any title that already exists, so it's safe to rerun.
+Publish dates are spread over the past weeks so the list looks natural. To add your own batch, write a JSON file in
+the same format (title, summary, category, body, image_queries) and pass `--file=yourfile.json`.
+
+On Render (no shell on the free plan), run it once from your own computer against the TiDB database: copy your
+Render environment values into a local `.env` (DB_*, CLOUDINARY_URL, PEXELS_API_KEY) and run the command above.
+
+### 3. AI drafts
+- **Admin → Articles → Draft with AI:** type a topic (or click *Suggest topics*), pick a category, and Claude writes
+  a draft in MoneyMentor's voice with a Pexels photo. It opens in the editor with a purple **"check before you publish"**
+  box listing the facts to verify. Nothing is published automatically.
+- **Find another photo** in the editor swaps the photo (optionally with your own search words). Uploading your own image
+  removes the stock credit automatically.
+- **Command line / scheduled task:** `php bin/draft_articles.php --count=2` or `--topic="..." --category="Savings"`.
+  Windows Task Scheduler can run it weekly on your PC.
+- **Weekly drafts on Render's free plan:** set `CRON_SECRET` (16+ random characters), then create a free job at
+  https://cron-job.org that calls `https://YOUR-API.onrender.com/api/cron_draft_articles.php?key=YOUR_CRON_SECRET&count=1`
+  once a week. Admins get an email with links to the new drafts.
+
+The AI is told never to invent statistics, rates, laws, phone numbers or links, never to recommend a company, and to list
+every claim to check. It writes from what it knows, which can be out of date, so always check the listed facts.
+
+Article bodies support simple formatting: a blank line between paragraphs, `## ` for a section heading,
+`- ` for bullet points and `**bold**`.
 
 ## Email
 Render's free plan blocks SMTP, so email goes through an HTTP API. Used for password resets,

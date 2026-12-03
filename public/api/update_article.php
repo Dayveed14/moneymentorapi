@@ -51,6 +51,10 @@ try {
         $title, $summary, $body, $category, $status, $status,
         $newImage['path'] ?? null, $newImage['path'] ?? null, $newImage['public_id'] ?? null, $id,
     ]);
+    // An uploaded image is the admin's own, so the stock-photo credit no longer applies
+    if ($newImage) {
+        $pdo->prepare('UPDATE articles SET image_credit = NULL, image_credit_url = NULL, image_source_url = NULL WHERE id = ?')->execute([$id]);
+    }
 } catch (Throwable $e) {
     if ($newImage) {
         delete_stored_image($newImage['path'], $newImage['public_id']);

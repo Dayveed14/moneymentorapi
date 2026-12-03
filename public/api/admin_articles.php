@@ -53,7 +53,7 @@ $total = (int) $count->fetchColumn();
 
 $stmt = $pdo->prepare("
     SELECT a.id, a.title, a.category, a.status, a.published_date, a.created_at, a.view_count,
-           u.name AS author_name
+           a.ai_generated, a.image_path <> '' AS has_image, u.name AS author_name
     FROM articles a LEFT JOIN users u ON u.id = a.author_id
     $where
     ORDER BY a.created_at DESC, a.id DESC

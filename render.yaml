@@ -41,3 +41,9 @@ services:
         value: MoneyMentor
       - key: BREVO_API_KEY
         sync: false
+      - key: PEXELS_API_KEY
+        sync: false
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: CRON_SECRET
+        generateValue: true
