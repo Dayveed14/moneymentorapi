@@ -7,13 +7,14 @@
  *   php bin/seed_articles.php --dry-run        just list what would happen
  *   php bin/seed_articles.php --limit=5        only the first 5
  *   php bin/seed_articles.php --file=path.json another file in the same format
- * Safe to run more than once. Photos need PEXELS_API_KEY; they go to Cloudinary when it's set up.
+ *   php bin/seed_articles.php --fill-photos    add photos to existing articles that have none
+ * Safe to run more than once. Photos need PIXABAY_API_KEY (or PEXELS_API_KEY); they go to Cloudinary when it's set up.
  */
 declare(strict_types=1);
 require_once __DIR__ . '/../src/bootstrap.php';
 require_once __DIR__ . '/../src/ai_drafts.php';
 
-$opts = getopt('', ['status:', 'no-photos', 'dry-run', 'limit:', 'file:']);
+$opts = getopt('', ['status:', 'no-photos', 'dry-run', 'limit:', 'file:', 'fill-photos']);
 $file = $opts['file'] ?? __DIR__ . '/../database/articles.json';
 $status = $opts['status'] ?? 'published';
 $withPhotos = !isset($opts['no-photos']);
@@ -30,16 +31,51 @@ if (!is_array($articles)) {
     fwrite(STDERR, "Could not read $file as JSON.\n");
     exit(1);
 }
-if ($withPhotos && !pexels_enabled()) {
-    $say('PEXELS_API_KEY is not set, so articles will have no photos. Add the key and use "Find another photo" later, or rerun after deleting them.');
+if ($withPhotos && !stock_photos_enabled()) {
+    $say('No PIXABAY_API_KEY (or PEXELS_API_KEY) is set, so articles will have no photos. Add a key and use "Find another photo" on each article later.');
     $withPhotos = false;
 }
 if ($withPhotos) {
-    $say(cloudinary_config() ? 'photos will be uploaded to Cloudinary' : 'Cloudinary is not set up: photos will be stored in the database');
+    // One test search first, so a wrong key stops here instead of adding articles without photos
+    try {
+        stock_photo_find('money savings');
+    } catch (Throwable $e) {
+        fwrite(STDERR, '[seed] ' . $e->getMessage() . "\n");
+        exit(1);
+    }
+    $say((pixabay_enabled() ? 'photos from Pixabay' : 'photos from Pexels') . ', stored on '
+        . (cloudinary_config() ? 'Cloudinary' : 'the database (Cloudinary is not set up)'));
+}
+
+// --fill-photos: give a photo to every article that has none, then stop
+if (isset($opts['fill-photos'])) {
+    if (!$withPhotos) {
+        fwrite(STDERR, "[seed] --fill-photos needs PIXABAY_API_KEY (or PEXELS_API_KEY).\n");
+        exit(1);
+    }
+    $rows = db()->query("SELECT id, title, category FROM articles WHERE image_path = '' ORDER BY id")->fetchAll();
+    $byTitle = [];
+    foreach ($articles as $a) {
+        $byTitle[mb_strtolower($a['title'] ?? '')] = (array) ($a['image_queries'] ?? []);
+    }
+    foreach ($rows as $r) {
+        $queries = array_merge($byTitle[mb_strtolower($r['title'])] ?? [], [$r['title'], $r['category'] . ' money', 'money']);
+        $photo = $dry ? null : article_photo($queries);
+        if ($photo) {
+            db()->prepare('UPDATE articles SET image_path = ?, image_public_id = ?, image_credit = ?, image_credit_url = ?, image_source_url = ? WHERE id = ?')
+                ->execute([$photo['path'], $photo['public_id'], $photo['credit'], $photo['credit_url'], $photo['source_url'], $r['id']]);
+        }
+        $say(($dry ? 'would add a photo to' : ($photo ? 'photo added to' : 'no photo found for')) . " #{$r['id']}: {$r['title']}");
+    }
+    $say(count($rows) ? 'done.' : 'every article already has a photo.');
+    exit(0);
 }
 
 $exists = db()->prepare('SELECT COUNT(*) FROM articles WHERE LOWER(title) = LOWER(?)');
-$author = $dry ? 0 : first_admin_id();
+$author = $dry ? null : first_admin_id();
+if (!$dry && $author === null) {
+    $say('no admin account yet: articles will have no author name (run bin/migrate.php with ADMIN_EMAIL and ADMIN_PASSWORD set to create one)');
+}
 $added = $skipped = $noPhoto = 0;
 $total = min(count($articles), $limit);
 

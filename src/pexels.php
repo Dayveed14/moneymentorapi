@@ -2,10 +2,13 @@
 declare(strict_types=1);
 
 /*
- * Free stock photos from Pexels (https://www.pexels.com/api/), re-hosted on
- * Cloudinary (or the database) like any other article image.
- * Set PEXELS_API_KEY in .env. Each photo is credited to its photographer and
- * the site shows "Photos provided by Pexels", as the Pexels API asks.
+ * Free stock photos for articles, re-hosted on Cloudinary (or the database)
+ * like any other article image. Two sources; set either key in .env:
+ *   PIXABAY_API_KEY  https://pixabay.com/api/docs/ (key shown once you log in)
+ *   PEXELS_API_KEY   https://www.pexels.com/api/   (new keys are paused at the moment)
+ * Pixabay is used when both are set. Both ask that images are downloaded to your
+ * own storage rather than hotlinked, which is what this does. Each photo is
+ * credited to its photographer under the article's image.
  */
 
 require_once __DIR__ . '/http_client.php';
@@ -14,6 +17,63 @@ require_once __DIR__ . '/articles.php';
 function pexels_enabled(): bool
 {
     return (bool) env('PEXELS_API_KEY');
+}
+
+function pixabay_enabled(): bool
+{
+    return (bool) env('PIXABAY_API_KEY');
+}
+
+/** True when either stock-photo source is configured. */
+function stock_photos_enabled(): bool
+{
+    return pixabay_enabled() || pexels_enabled();
+}
+
+/** Searches whichever source is configured (Pixabay first). */
+function stock_photo_find(string $query, array $skipUrls = []): ?array
+{
+    return pixabay_enabled() ? pixabay_find($query, $skipUrls) : pexels_find($query, $skipUrls);
+}
+
+/** Pixabay search: same result shape as pexels_find(). */
+function pixabay_find(string $query, array $skipUrls = []): ?array
+{
+    $base = rtrim((string) env('PIXABAY_API_BASE', 'https://pixabay.com/api'), '/');
+    $url = $base . '/?' . http_build_query([
+        'key' => env('PIXABAY_API_KEY', ''),
+        'q' => mb_substr($query, 0, 100),
+        'image_type' => 'photo',
+        'orientation' => 'horizontal',
+        'safesearch' => 'true',
+        'min_width' => 1200,
+        'per_page' => 30,
+    ]);
+    [$status, $body] = http_request('GET', $url, [], null, 20);
+    if ($status === 400 && stripos($body, 'key') !== false) {
+        throw new RuntimeException('Pixabay rejected the API key. Check PIXABAY_API_KEY.');
+    }
+    if ($status === 429) {
+        throw new RuntimeException('Pixabay rate limit reached. Try again in a minute.');
+    }
+    if ($status >= 300) {
+        throw new RuntimeException("Pixabay search failed (HTTP $status)");
+    }
+    foreach (json_decode($body, true)['hits'] ?? [] as $h) {
+        $page = (string) ($h['pageURL'] ?? '');
+        if (empty($h['largeImageURL']) || in_array($page, $skipUrls, true)) {
+            continue;
+        }
+        $user = (string) ($h['user'] ?? 'Pixabay');
+        return [
+            'image_url' => $h['largeImageURL'],
+            'photographer' => $user,
+            'photographer_url' => isset($h['user_id']) ? "https://pixabay.com/users/{$user}-{$h['user_id']}/" : 'https://pixabay.com',
+            'page_url' => $page,
+            'alt' => (string) ($h['tags'] ?? ''),
+        ];
+    }
+    return null;
 }
 
 /**
@@ -66,7 +126,7 @@ function article_photo(array $queries, array $skipUrls = []): ?array
 {
     $skipUrls = array_merge($skipUrls, used_photo_urls());
     foreach (array_filter(array_map('trim', $queries)) as $q) {
-        $photo = pexels_find($q, $skipUrls);
+        $photo = stock_photo_find($q, $skipUrls);
         if (!$photo) {
             continue;
         }

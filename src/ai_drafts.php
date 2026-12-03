@@ -5,14 +5,11 @@ require_once __DIR__ . '/article_ai.php';
 require_once __DIR__ . '/mail.php';
 require_once __DIR__ . '/pexels.php';
 
-/** The first admin account, used as the author of scripted articles. */
-function first_admin_id(): int
+/** The first admin account, used as the author of scripted articles (null if there's none yet). */
+function first_admin_id(): ?int
 {
     $id = db()->query("SELECT id FROM users WHERE role = 'admin' ORDER BY id LIMIT 1")->fetchColumn();
-    if (!$id) {
-        throw new RuntimeException('No admin account exists yet. Run bin/migrate.php first.');
-    }
-    return (int) $id;
+    return $id ? (int) $id : null;
 }
 
 /**

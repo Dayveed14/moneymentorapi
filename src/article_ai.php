@@ -163,11 +163,11 @@ function ai_write_article(string $topic = '', string $category = ''): array
  * Inserts an article (from the AI or the starter pack) with an optional Pexels photo.
  * Returns ['id' => int, 'photo' => bool].
  */
-function save_article_with_photo(array $a, int $authorId, string $status, bool $aiGenerated, ?string $publishedAt = null, bool $withPhoto = true): array
+function save_article_with_photo(array $a, ?int $authorId, string $status, bool $aiGenerated, ?string $publishedAt = null, bool $withPhoto = true): array
 {
     require_once __DIR__ . '/pexels.php';
     $photo = null;
-    if ($withPhoto && pexels_enabled()) {
+    if ($withPhoto && stock_photos_enabled()) {
         try {
             $photo = article_photo(array_merge($a['image_queries'] ?? [], [$a['category'] . ' money', 'money']));
         } catch (Throwable $e) {

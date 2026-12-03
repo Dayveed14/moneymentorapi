@@ -13,7 +13,7 @@ require_method('GET', 'POST');
 $admin = require_user('admin');
 
 if ($_SERVER['REQUEST_METHOD'] === 'GET') {
-    json_out(['success' => true, 'ai_enabled' => ai_enabled(), 'photos_enabled' => pexels_enabled()]);
+    json_out(['success' => true, 'ai_enabled' => ai_enabled(), 'photos_enabled' => stock_photos_enabled()]);
 }
 
 $in = input_json();
@@ -48,8 +48,8 @@ try {
     }
 
     if ($action === 'new_photo') {
-        if (!pexels_enabled()) {
-            fail('Stock photos are off. Add PEXELS_API_KEY to the server settings.');
+        if (!stock_photos_enabled()) {
+            fail('Stock photos are off. Add PIXABAY_API_KEY (or PEXELS_API_KEY) to the server settings.');
         }
         $stmt = db()->prepare('SELECT id, title, category, image_path, image_public_id, image_source_url FROM articles WHERE id = ?');
         $stmt->execute([(int) ($in['id'] ?? 0)]);

@@ -91,8 +91,11 @@ to turn the automatic upgrade off.
 ## Filling the articles page (starter pack, photos and AI drafts)
 
 ### 1. Get the keys
-- **Pexels (free photos):** sign up at https://www.pexels.com/api/ → "Your API key". Set `PEXELS_API_KEY`.
-  The site credits each photographer under the photo and says "Photos provided by Pexels" on the Articles page, as Pexels asks.
+- **Pixabay (free photos):** sign up at https://pixabay.com, then open https://pixabay.com/api/docs/ while logged in:
+  your key is shown in the "key" parameter. Set `PIXABAY_API_KEY`. Pixabay asks that images are downloaded to your own
+  storage rather than hotlinked, which the script does (Cloudinary or the database).
+  Pexels also works (`PEXELS_API_KEY`) but has paused new keys; if both are set, Pixabay is used.
+  Each photo's photographer is credited under the image, and the Articles page names both sources.
 - **Claude (AI drafts, optional):** create a key at https://console.anthropic.com → API keys, and add billing credit. Set `ANTHROPIC_API_KEY`.
   Each draft is one API call; you pay per use. `ANTHROPIC_MODEL` defaults to `claude-sonnet-5-5`.
 - Photos are uploaded to Cloudinary when `CLOUDINARY_URL` is set (otherwise stored in the database, fine for XAMPP).
@@ -106,17 +109,20 @@ php bin/seed_articles.php                 # publish all, each with a Pexels phot
 php bin/seed_articles.php --dry-run       # see what would happen first
 php bin/seed_articles.php --status=draft  # add as drafts to review first
 php bin/seed_articles.php --no-photos     # without photos
+php bin/seed_articles.php --fill-photos   # add photos to any articles that don't have one
 ```
+The script checks the photo key first and stops if it's wrong. It doesn't need an admin account: without one,
+articles are added with no author name (create one with `php bin/migrate.php` and `ADMIN_EMAIL`/`ADMIN_PASSWORD` set).
 On XAMPP: `C:\xampp\php\php.exe bin\seed_articles.php`. It skips any title that already exists, so it's safe to rerun.
 Publish dates are spread over the past weeks so the list looks natural. To add your own batch, write a JSON file in
 the same format (title, summary, category, body, image_queries) and pass `--file=yourfile.json`.
 
 On Render (no shell on the free plan), run it once from your own computer against the TiDB database: copy your
-Render environment values into a local `.env` (DB_*, CLOUDINARY_URL, PEXELS_API_KEY) and run the command above.
+Render environment values into a local `.env` (DB_*, CLOUDINARY_URL, PIXABAY_API_KEY) and run the command above.
 
 ### 3. AI drafts
 - **Admin → Articles → Draft with AI:** type a topic (or click *Suggest topics*), pick a category, and Claude writes
-  a draft in MoneyMentor's voice with a Pexels photo. It opens in the editor with a purple **"check before you publish"**
+  a draft in MoneyMentor's voice with a stock photo. It opens in the editor with a purple **"check before you publish"**
   box listing the facts to verify. Nothing is published automatically.
 - **Find another photo** in the editor swaps the photo (optionally with your own search words). Uploading your own image
   removes the stock credit automatically.
