@@ -1,0 +1,33 @@
+# Asks the live API to draft one new article every Monday morning (Lagos time).
+# Setup: GitHub repo → Settings → Secrets and variables → Actions → New repository secret:
+#   API_URL      e.g. https://moneymentor-api-hca5.onrender.com   (no slash at the end)
+#   CRON_SECRET  the same value as CRON_SECRET on Render
+# You can also run it any time from the Actions tab ("Run workflow").
+name: Weekly article draft
+
+on:
+  schedule:
+    - cron: "0 7 * * 1"   # 07:00 UTC Monday = 08:00 in Lagos
+  workflow_dispatch:
+    inputs:
+      count:
+        description: "How many drafts (1-3)"
+        default: "1"
+      force:
+        description: "Run even if this week's draft is already done (1 = yes)"
+        default: "0"
+
+jobs:
+  draft:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Wake the API (Render's free plan sleeps)
+        run: curl -s -o /dev/null --max-time 120 --retry 3 --retry-delay 10 "${{ secrets.API_URL }}/api/health.php" || true
+      - name: Ask for this week's draft
+        run: |
+          code=$(curl -s -o response.json -w "%{http_code}" --max-time 120 --retry 2 --retry-delay 15 \
+            -H "X-Cron-Key: ${{ secrets.CRON_SECRET }}" \
+            "${{ secrets.API_URL }}/api/cron_draft_articles.php?count=${{ github.event.inputs.count || '1' }}&force=${{ github.event.inputs.force || '0' }}")
+          echo "HTTP $code"; cat response.json; echo
+          if [ "$code" != "200" ] && [ "$code" != "202" ]; then exit 1; fi

@@ -2,10 +2,12 @@
 declare(strict_types=1);
 
 /*
- * AI article drafts with Claude (https://docs.claude.com). Set ANTHROPIC_API_KEY.
+ * AI article drafts. Two providers; set either key in .env:
+ *   GEMINI_API_KEY     Google Gemini (https://aistudio.google.com/apikey). Used when set.
+ *                      GEMINI_MODEL defaults to gemini-3.5-flash.
+ *   ANTHROPIC_API_KEY  Claude (https://console.anthropic.com).
+ * Both are asked for structured JSON in the shapes below, so replies always parse.
  * Drafts are always saved as drafts with review notes; a person publishes them.
- * The model is forced to answer through a tool, so the reply is always
- * structured JSON in the shape below.
  */
 
 require_once __DIR__ . '/http_client.php';
@@ -13,7 +15,13 @@ require_once __DIR__ . '/articles.php';
 
 function ai_enabled(): bool
 {
-    return (bool) env('ANTHROPIC_API_KEY');
+    return (bool) (env('GEMINI_API_KEY') || env('ANTHROPIC_API_KEY'));
+}
+
+/** Which AI writes the drafts: "gemini" when its key is set, otherwise "claude". */
+function ai_provider(): string
+{
+    return env('GEMINI_API_KEY') ? 'gemini' : 'claude';
 }
 
 const AI_SYSTEM_PROMPT = <<<'TXT'
@@ -38,8 +46,96 @@ Use 3 to 5 section headings. End with a section "## What to do now" with 3 to 5 
 Length: 600 to 900 words. No title inside the body. No markdown other than "## " and "- ".
 TXT;
 
-/** POSTs to the Messages API and returns the input of the forced tool call. */
+/** Asks the configured AI for JSON matching $schema and returns it as an array. */
 function ai_tool_call(string $toolName, string $toolDescription, array $schema, string $prompt, int $maxTokens = 4000): array
+{
+    return ai_provider() === 'gemini'
+        ? gemini_json($schema, $prompt, $maxTokens)
+        : claude_tool_call($toolName, $toolDescription, $schema, $prompt, $maxTokens);
+}
+
+/**
+ * Gemini generateContent with a JSON response schema.
+ * Google has changed how the schema option is written over time, so this tries the
+ * current forms in turn and falls back to describing the schema in the prompt.
+ */
+function gemini_json(array $schema, string $prompt, int $maxTokens): array
+{
+    $base = rtrim((string) env('GEMINI_API_BASE', 'https://generativelanguage.googleapis.com'), '/');
+    $model = (string) env('GEMINI_MODEL', 'gemini-3.5-flash');
+    $url = "$base/v1beta/models/" . rawurlencode($model) . ':generateContent';
+    $schemaText = json_encode($schema, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    // Thinking models spend part of the output budget on reasoning, so leave room
+    $limit = max($maxTokens * 3, 8192);
+
+    $variants = [
+        ['responseMimeType' => 'application/json', 'responseJsonSchema' => $schema, 'maxOutputTokens' => $limit],
+        ['responseFormat' => ['text' => ['mimeType' => 'APPLICATION_JSON', 'schema' => $schema]], 'maxOutputTokens' => $limit],
+        ['responseMimeType' => 'application/json', 'maxOutputTokens' => $limit],
+    ];
+    @set_time_limit(240);
+    $lastError = '';
+    foreach ($variants as $i => $config) {
+        $text = $prompt;
+        if ($i === 2) {
+            $text .= "\n\nReply with only a JSON object that matches this JSON Schema:\n$schemaText";
+        }
+        $payload = [
+            'systemInstruction' => ['parts' => [['text' => AI_SYSTEM_PROMPT]]],
+            'contents' => [['role' => 'user', 'parts' => [['text' => $text]]]],
+            'generationConfig' => $config,
+        ];
+        [$status, $body] = http_request('POST', $url, [
+            'x-goog-api-key: ' . env('GEMINI_API_KEY', ''),
+            'Content-Type: application/json',
+        ], json_encode($payload), 180);
+        $data = json_decode($body, true);
+
+        if ($status === 400 && $i < 2 && preg_match('/Unknown name|Invalid JSON payload|response_?json_?schema|response_?format|not supported/i', $body)) {
+            $lastError = $data['error']['message'] ?? 'unsupported option';
+            continue; // try the next way of asking for JSON
+        }
+        if ($status >= 300 || !is_array($data)) {
+            $msg = $data['error']['message'] ?? "HTTP $status";
+            throw new RuntimeException("The Gemini request failed: $msg");
+        }
+        $cand = $data['candidates'][0] ?? null;
+        if (!$cand) {
+            $why = $data['promptFeedback']['blockReason'] ?? 'no answer';
+            throw new RuntimeException("Gemini returned no draft ($why). Try a different topic.");
+        }
+        if (($cand['finishReason'] ?? '') === 'MAX_TOKENS') {
+            throw new RuntimeException('The Gemini reply was cut off. Try again.');
+        }
+        $out = '';
+        foreach ($cand['content']['parts'] ?? [] as $part) {
+            if (empty($part['thought']) && isset($part['text'])) {
+                $out .= $part['text'];
+            }
+        }
+        $json = ai_parse_json($out);
+        if ($json === null) {
+            throw new RuntimeException('Gemini\'s reply wasn\'t valid JSON. Try again.');
+        }
+        return $json;
+    }
+    throw new RuntimeException("Gemini rejected the request: $lastError");
+}
+
+/** Reads a JSON object from model text, tolerating ```json fences or text around it. */
+function ai_parse_json(string $text): ?array
+{
+    $text = trim($text);
+    $text = preg_replace('/^```(?:json)?\s*|\s*```$/i', '', $text);
+    $data = json_decode($text, true);
+    if (!is_array($data) && preg_match('/\{.*\}/s', $text, $m)) {
+        $data = json_decode($m[0], true);
+    }
+    return is_array($data) ? $data : null;
+}
+
+/** Claude Messages API with a forced tool call; returns the tool input. */
+function claude_tool_call(string $toolName, string $toolDescription, array $schema, string $prompt, int $maxTokens = 4000): array
 {
     $base = rtrim((string) env('ANTHROPIC_API_BASE', 'https://api.anthropic.com'), '/');
     $payload = [

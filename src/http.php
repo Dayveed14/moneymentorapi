@@ -6,7 +6,7 @@ function send_cors_headers(): void
     // Comma-separated list, e.g. "https://moneymentor.vercel.app,http://localhost:5173"
     $allowed = array_filter(array_map(
         fn ($o) => rtrim(trim($o), '/'),
-        explode(',', env('ALLOWED_ORIGINS', 'http://localhost:5173', 'https://moneymentorapp-eosin.vercel.app'))
+        explode(',', env('ALLOWED_ORIGINS', 'http://localhost:5173'))  // set ALLOWED_ORIGINS on Render, not here
     ));
     $origin = rtrim($_SERVER['HTTP_ORIGIN'] ?? '', '/');
 

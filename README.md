@@ -96,8 +96,9 @@ to turn the automatic upgrade off.
   storage rather than hotlinked, which the script does (Cloudinary or the database).
   Pexels also works (`PEXELS_API_KEY`) but has paused new keys; if both are set, Pixabay is used.
   Each photo's photographer is credited under the image, and the Articles page names both sources.
-- **Claude (AI drafts, optional):** create a key at https://console.anthropic.com → API keys, and add billing credit. Set `ANTHROPIC_API_KEY`.
-  Each draft is one API call; you pay per use. `ANTHROPIC_MODEL` defaults to `claude-sonnet-5-5`.
+- **Gemini (AI drafts, optional):** create a key at https://aistudio.google.com/apikey and set `GEMINI_API_KEY`.
+  `GEMINI_MODEL` defaults to `gemini-3.5-flash` (any current Gemini text model works). Each draft is one or two API calls.
+  Claude still works as an alternative: leave `GEMINI_API_KEY` empty and set `ANTHROPIC_API_KEY`.
 - Photos are uploaded to Cloudinary when `CLOUDINARY_URL` is set (otherwise stored in the database, fine for XAMPP).
 
 ### 2. Load the 21 starter articles
@@ -121,16 +122,22 @@ On Render (no shell on the free plan), run it once from your own computer agains
 Render environment values into a local `.env` (DB_*, CLOUDINARY_URL, PIXABAY_API_KEY) and run the command above.
 
 ### 3. AI drafts
-- **Admin → Articles → Draft with AI:** type a topic (or click *Suggest topics*), pick a category, and Claude writes
+- **Admin → Articles → Draft with AI:** type a topic (or click *Suggest topics*), pick a category, and Gemini writes
   a draft in MoneyMentor's voice with a stock photo. It opens in the editor with a purple **"check before you publish"**
   box listing the facts to verify. Nothing is published automatically.
 - **Find another photo** in the editor swaps the photo (optionally with your own search words). Uploading your own image
   removes the stock credit automatically.
-- **Command line / scheduled task:** `php bin/draft_articles.php --count=2` or `--topic="..." --category="Savings"`.
+- **Command line / scheduled task:** `php bin/draft_articles.php --count=2` (add `--publish` to put them live) or `--topic="..." --category="Savings"`.
   Windows Task Scheduler can run it weekly on your PC.
-- **Weekly drafts on Render's free plan:** set `CRON_SECRET` (16+ random characters), then create a free job at
-  https://cron-job.org that calls `https://YOUR-API.onrender.com/api/cron_draft_articles.php?key=YOUR_CRON_SECRET&count=1`
-  once a week. Admins get an email with links to the new drafts.
+- **Weekly articles (automatic):** `.github/workflows/weekly-drafts.yml` runs every Monday at 08:00 Lagos time.
+  In this repo on GitHub → Settings → Secrets and variables → Actions, add `API_URL` (your Render URL, no trailing
+  slash) and `CRON_SECRET` (the same value as on Render, 16+ characters). Test it from the Actions tab → *Weekly
+  article draft* → *Run workflow*.
+  It wakes the API, asks for one article and gets an answer at once; the article is written in the background.
+  With `AI_AUTO_PUBLISH=true` it goes live straight away and admins get an email with links to read, edit or
+  unpublish it (an article with no photo is kept as a draft instead). With `false` it waits as a draft for review.
+  The endpoint runs at most once every 6 days (`&force=1` overrides), so retries can't spend extra AI quota.
+  cron-job.org works too if you prefer: call `/api/cron_draft_articles.php?key=YOUR_CRON_SECRET&count=1` weekly.
 
 The AI is told never to invent statistics, rates, laws, phone numbers or links, never to recommend a company, and to list
 every claim to check. It writes from what it knows, which can be out of date, so always check the listed facts.

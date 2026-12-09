@@ -13,7 +13,7 @@ require_method('GET', 'POST');
 $admin = require_user('admin');
 
 if ($_SERVER['REQUEST_METHOD'] === 'GET') {
-    json_out(['success' => true, 'ai_enabled' => ai_enabled(), 'photos_enabled' => stock_photos_enabled()]);
+    json_out(['success' => true, 'ai_enabled' => ai_enabled(), 'ai_provider' => ai_enabled() ? ai_provider() : null, 'photos_enabled' => stock_photos_enabled()]);
 }
 
 $in = input_json();
@@ -22,7 +22,7 @@ $action = str_field($in, 'action', 20);
 try {
     if ($action === 'ideas' || $action === 'draft') {
         if (!ai_enabled()) {
-            fail('AI drafting is off. Add ANTHROPIC_API_KEY to the server settings.');
+            fail('AI drafting is off. Add GEMINI_API_KEY to the server settings.');
         }
         enforce_rate_limit('ai:' . $admin['id'], 30, 3600, 'That\'s a lot of AI requests in an hour. Try again later.');
     }
