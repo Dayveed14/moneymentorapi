@@ -33,9 +33,14 @@ function issue_token(array $user): string
 {
     $header = b64url_encode(json_encode(['alg' => 'HS256', 'typ' => 'JWT']));
     $now = time();
+    // The account's current token version: changing or resetting the password bumps it,
+    // which signs out every token issued before (no clock comparison involved).
+    $stmt = db()->prepare('SELECT token_version FROM users WHERE id = ?');
+    $stmt->execute([(int) $user['id']]);
     $payload = b64url_encode(json_encode([
         'sub' => (int) $user['id'],
         'role' => $user['role'],
+        'tv' => (int) $stmt->fetchColumn(),
         'iat' => $now,
         'exp' => $now + TOKEN_TTL_SECONDS,
     ]));
@@ -86,15 +91,15 @@ function current_user(): ?array
     $token = bearer_token();
     $payload = $token ? verify_token($token) : null;
     if ($payload) {
-        $stmt = db()->prepare('SELECT id, name, email, role, UNIX_TIMESTAMP(password_changed_at) AS pw_changed FROM users WHERE id = ?');
+        $stmt = db()->prepare('SELECT id, name, email, role, token_version FROM users WHERE id = ?');
         $stmt->execute([$payload['sub']]);
         $user = $stmt->fetch() ?: null;
-        // Tokens issued before a password change or reset no longer work
-        if ($user && $user['pw_changed'] !== null && (int) ($payload['iat'] ?? 0) < (int) $user['pw_changed']) {
+        // Tokens issued before a password change or reset carry an older version and stop working
+        if ($user && (int) ($payload['tv'] ?? 0) !== (int) $user['token_version']) {
             $user = null;
         }
         if ($user) {
-            unset($user['pw_changed']);
+            unset($user['token_version']);
         }
     }
     return $user;

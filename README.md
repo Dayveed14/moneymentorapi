@@ -291,12 +291,35 @@ How it works:
 ### 4. Point the frontend at it
 In Vercel → Project → Settings → Environment Variables: `VITE_API_URL=https://<your-service>.onrender.com`, then redeploy.
 
+### 5. Go live on your own domain (moneymentorng.com)
+1. **Vercel** → Project → Settings → Domains: add `moneymentorng.com` and `www.moneymentorng.com`, and set www to
+   redirect to the main one. Add the DNS records Vercel shows at your domain registrar. HTTPS is automatic.
+2. **Vercel** → Environment Variables: `VITE_SITE_URL=https://moneymentorng.com` (and `VITE_API_URL` as above), then redeploy.
+3. **Render** → Environment:
+   - `ALLOWED_ORIGINS=https://moneymentorng.com,https://www.moneymentorng.com,https://moneymentorapp-eosin.vercel.app`
+   - `FRONTEND_URL=https://moneymentorng.com` (links in emails and the sitemap)
+4. **Email (Resend):** add the domain `moneymentorng.com` in Resend → Domains, add its DNS records, then set
+   `MAIL_DRIVER=resend`, `RESEND_API_KEY` and `MAIL_FROM=no-reply@moneymentorng.com` on Render.
+5. **Google:** open https://search.google.com/search-console, add the domain property `moneymentorng.com`
+   (verify with a DNS TXT record), then under Sitemaps submit `sitemap.xml`.
+6. **Check:** open the site, log in, request a password reset, and open `https://moneymentorng.com/sitemap.xml`.
+
+## SEO
+- `/api/sitemap.php` lists every public page and published article (with photos); the site serves it as
+  `/sitemap.xml` through `vercel.json`, and `robots.txt` points to it. New articles appear automatically.
+- Each page sets its own title, description, canonical link and social tags; articles and lessons add
+  structured data (Article, Course) so Google can show them richly. Account, admin, login and 404 pages are `noindex`.
+- Article view counts are fair: one view per reader per article per day (a random id in the browser, or IP + browser
+  as a fallback, stored only as a hash). Admins, search engines and link-preview bots aren't counted.
+
 ## Good to know
 - **Images live on Cloudinary**, never on Render's disk, which is wiped on each deploy and restart.
 - **Free Render services sleep when idle.** The first request after a quiet spell can take a while; later ones are fast.
 - Files already in `public/uploads/` are baked into the image, so old article images keep working until you run the move script.
 - Promote an existing account to admin by setting `ADMIN_EMAIL` to its email and restarting.
-- **Changing or resetting a password signs out every other device** (tokens issued before the change stop working).
+- **Changing or resetting a password signs out every other device**: each account has a token version that the
+  change bumps, so older tokens stop working (no clock comparison, so it's reliable across servers).
+- **Logins are rate-limited** per email + IP (5 tries / 15 min) and per account (20 tries / hour).
 - **Link previews:** shares point at `/api/share.php?...` so WhatsApp shows a title, summary and image. The default image is the frontend's `public/og-image.png`.
 - **For your research:** Admin → Learning & quizzes → *Research data (CSV)* exports one anonymous row per learner (no names or emails): first and latest knowledge-check scores overall and per topic, days between, lessons completed and quizzes passed.
 

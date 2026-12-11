@@ -15,6 +15,8 @@ if ($email === '' || $password === '') {
 // Slow down password guessing: 5 failed tries per email+IP every 15 minutes
 $bucket = 'login:' . client_ip() . ':' . $email;
 enforce_rate_limit($bucket, 5, 900, 'Too many login attempts. Wait 15 minutes and try again.');
+// And per email alone, so faking the IP header can't be used to keep guessing one account
+enforce_rate_limit('login-email:' . $email, 20, 3600, 'Too many login attempts for this account. Try again in an hour, or reset your password.');
 
 $stmt = db()->prepare('SELECT id, name, email, password, role FROM users WHERE email = ? LIMIT 1');
 $stmt->execute([$email]);
@@ -27,6 +29,7 @@ if (!password_verify($password, $hash) || !$user) {
 }
 
 rate_limit_clear($bucket);
+rate_limit_clear('login-email:' . $email);
 
 $updates = ['last_login = NOW()'];
 $params = [];

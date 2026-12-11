@@ -26,8 +26,8 @@ if (!$reset) {
     fail('This reset link has expired or was already used. Ask for a new one.');
 }
 
-// Changing password_changed_at signs out every device that had the old password
-$pdo->prepare('UPDATE users SET password = ?, password_changed_at = UTC_TIMESTAMP() WHERE id = ?')
+// Bumping token_version signs out every device that had the old password
+$pdo->prepare('UPDATE users SET password = ?, password_changed_at = UTC_TIMESTAMP(), token_version = token_version + 1 WHERE id = ?')
     ->execute([password_hash($password, PASSWORD_DEFAULT), $reset['user_id']]);
 $pdo->prepare('DELETE FROM password_resets WHERE user_id = ?')->execute([$reset['user_id']]);
 

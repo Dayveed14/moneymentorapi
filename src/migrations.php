@@ -8,7 +8,7 @@ declare(strict_types=1);
  *
  * Bump SCHEMA_VERSION whenever schema.sql or the steps below change.
  */
-const SCHEMA_VERSION = '7';
+const SCHEMA_VERSION = '8';
 
 function run_migrations(PDO $pdo, callable $out): void
 {
@@ -27,6 +27,7 @@ function run_migrations(PDO $pdo, callable $out): void
             'role' => "ENUM('user','admin') NOT NULL DEFAULT 'user'",
             'last_login' => 'DATETIME NULL',
             'password_changed_at' => 'DATETIME NULL',
+            'token_version' => 'INT UNSIGNED NOT NULL DEFAULT 0',
             'created_at' => 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP',
         ],
         'articles' => [

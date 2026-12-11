@@ -8,7 +8,8 @@ CREATE TABLE IF NOT EXISTS users (
   password VARCHAR(255) NOT NULL,
   role ENUM('user', 'admin') NOT NULL DEFAULT 'user',
   last_login DATETIME NULL,
-  password_changed_at DATETIME NULL,         -- tokens issued before this stop working
+  password_changed_at DATETIME NULL,
+  token_version INT UNSIGNED NOT NULL DEFAULT 0,  -- bumped on password change/reset; older tokens stop working
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -217,4 +218,14 @@ CREATE TABLE IF NOT EXISTS lesson_videos (
   youtube_id VARCHAR(20) NOT NULL,
   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (module_id, lesson_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- One row per visitor per article per day, so refreshes don't inflate view counts.
+-- visitor is a salted hash; no IP address is stored. Rows older than 2 days are cleared.
+CREATE TABLE IF NOT EXISTS article_views (
+  article_id INT UNSIGNED NOT NULL,
+  visitor CHAR(32) NOT NULL,
+  day DATE NOT NULL,
+  PRIMARY KEY (article_id, visitor, day),
+  KEY idx_article_views_day (day)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

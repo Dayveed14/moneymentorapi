@@ -9,8 +9,8 @@ services:
     envVars:
       - key: APP_SECRET
         generateValue: true
-      - key: ALLOWED_ORIGINS
-        value: https://money-mentor-theta.vercel.app,http://localhost:5173
+      - key: ALLOWED_ORIGINS   # every address the site is opened from, comma-separated, no trailing slash
+        value: https://moneymentorng.com,https://www.moneymentorng.com,https://moneymentorapp-eosin.vercel.app
       - key: DB_HOST
         sync: false
       - key: DB_PORT
@@ -31,14 +31,16 @@ services:
         sync: false
       - key: ADMIN_PASSWORD
         sync: false
-      - key: FRONTEND_URL
-        value: https://money-mentor-theta.vercel.app
+      - key: FRONTEND_URL      # used for links in emails and the sitemap
+        value: https://moneymentorng.com
       - key: MAIL_DRIVER
-        value: brevo        # or resend; "log" sends nothing
+        value: resend       # or brevo; "log" sends nothing
       - key: MAIL_FROM
         sync: false
       - key: MAIL_FROM_NAME
         value: MoneyMentor
+      - key: RESEND_API_KEY
+        sync: false
       - key: BREVO_API_KEY
         sync: false
       - key: PIXABAY_API_KEY

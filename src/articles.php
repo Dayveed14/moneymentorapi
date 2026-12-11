@@ -104,3 +104,39 @@ function delete_stored_image(?string $imagePath, ?string $publicId = null): void
         db()->prepare('DELETE FROM article_images WHERE id = ?')->execute([(int) $m[1]]);
     }
 }
+
+
+/** Search engines, link previews and monitors: their visits aren't readers. */
+function is_bot_request(): bool
+{
+    $ua = (string) ($_SERVER['HTTP_USER_AGENT'] ?? '');
+    return $ua === '' || (bool) preg_match('/bot|crawl|spider|slurp|preview|facebookexternalhit|whatsapp|telegram|curl|wget|python|httpclient|monitor|uptime|headless|lighthouse/i', $ua);
+}
+
+/**
+ * Counts a view at most once per visitor per article per day.
+ * The visitor is the browser's random id (?visitor=..., kept in localStorage) when sent,
+ * otherwise IP + browser. Either way only a salted hash is stored.
+ */
+function count_article_view(int $articleId): bool
+{
+    if (is_bot_request()) {
+        return false;
+    }
+    $given = (string) ($_GET['visitor'] ?? '');
+    $source = preg_match('/^[a-zA-Z0-9-]{16,64}$/', $given)
+        ? 'v:' . $given
+        : 'ip:' . client_ip() . '|' . ($_SERVER['HTTP_USER_AGENT'] ?? '');
+    $visitor = substr(hash_hmac('sha256', $source, (string) env('APP_SECRET', '')), 0, 32);
+    $pdo = db();
+    $ins = $pdo->prepare('INSERT IGNORE INTO article_views (article_id, visitor, day) VALUES (?, ?, UTC_DATE())');
+    $ins->execute([$articleId, $visitor]);
+    if ($ins->rowCount() !== 1) {
+        return false;
+    }
+    $pdo->prepare('UPDATE articles SET view_count = view_count + 1 WHERE id = ?')->execute([$articleId]);
+    if (random_int(1, 50) === 1) {
+        $pdo->exec('DELETE FROM article_views WHERE day < UTC_DATE() - INTERVAL 2 DAY');
+    }
+    return true;
+}

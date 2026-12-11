@@ -74,7 +74,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($action === 'reset_password') {
         $password = (string) ($in['password'] ?? '');
         $checkPassword($password);
-        $pdo->prepare('UPDATE users SET password = ?, password_changed_at = UTC_TIMESTAMP() WHERE id = ?')->execute([password_hash($password, PASSWORD_DEFAULT), $id]);
+        $pdo->prepare('UPDATE users SET password = ?, password_changed_at = UTC_TIMESTAMP(), token_version = token_version + 1 WHERE id = ?')->execute([password_hash($password, PASSWORD_DEFAULT), $id]);
         json_out(['success' => true, 'message' => "Password reset for {$target['name']}. Share it with them securely."]);
     }
 

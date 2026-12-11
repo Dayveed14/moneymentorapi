@@ -34,8 +34,7 @@ if (!$isAdmin) {
     $article['ai_generated'] = (bool) $article['ai_generated'];
 }
 
-if ($article['status'] === 'published') {
-    db()->prepare('UPDATE articles SET view_count = view_count + 1 WHERE id = ?')->execute([$id]);
+if ($article['status'] === 'published' && !$isAdmin && count_article_view($id)) {
     $article['view_count']++;
 }
 
