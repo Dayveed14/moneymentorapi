@@ -1,6 +1,10 @@
 <?php
 declare(strict_types=1);
 
+require_once __DIR__ . '/env.php';
+require_once __DIR__ . '/http.php';
+require_once __DIR__ . '/log.php';
+
 /*
  * Minimal Cloudinary client (no Composer needed): signed upload + destroy.
  * Configure with CLOUDINARY_URL=cloudinary://<api_key>:<api_secret>@<cloud_name>
@@ -94,6 +98,6 @@ function cloudinary_destroy(string $publicId): void
     try {
         cloudinary_call('destroy', ['public_id' => $publicId, 'invalidate' => 'true']);
     } catch (Throwable $e) {
-        error_log('[moneymentor] ' . $e->getMessage() . " (public_id $publicId)");
+        log_event('error', '' . $e->getMessage() . " (public_id $publicId)");
     }
 }

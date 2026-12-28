@@ -23,7 +23,7 @@ function app_secret(): string
 {
     $secret = env('APP_SECRET');
     if ($secret === null || strlen($secret) < 32) {
-        error_log('[moneymentor] APP_SECRET is missing or shorter than 32 characters');
+        log_event('error', 'APP_SECRET is missing or shorter than 32 characters');
         fail('Server is not configured correctly.', 500);
     }
     return $secret;
@@ -41,6 +41,7 @@ function issue_token(array $user): string
         'sub' => (int) $user['id'],
         'role' => $user['role'],
         'tv' => (int) $stmt->fetchColumn(),
+        'jti' => bin2hex(random_bytes(16)), // this token's own id, so logging out can revoke just it
         'iat' => $now,
         'exp' => $now + TOKEN_TTL_SECONDS,
     ]));
@@ -98,11 +99,45 @@ function current_user(): ?array
         if ($user && (int) ($payload['tv'] ?? 0) !== (int) $user['token_version']) {
             $user = null;
         }
+        // Tokens that were logged out
+        if ($user && !empty($payload['jti'])) {
+            $r = db()->prepare('SELECT 1 FROM revoked_tokens WHERE jti = ?');
+            $r->execute([(string) $payload['jti']]);
+            if ($r->fetchColumn()) {
+                $user = null;
+            }
+        }
         if ($user) {
             unset($user['token_version']);
         }
     }
     return $user;
+}
+
+/** Revokes the token used for this request (log out on this device). */
+function revoke_current_token(): void
+{
+    $token = bearer_token();
+    $payload = $token ? verify_token($token) : null;
+    if (!$payload || empty($payload['jti'])) {
+        return;
+    }
+    db()->prepare('INSERT IGNORE INTO revoked_tokens (jti, expires_at) VALUES (?, FROM_UNIXTIME(?))')
+        ->execute([(string) $payload['jti'], (int) $payload['exp']]);
+    if (random_int(1, 20) === 1) {
+        db()->exec('DELETE FROM revoked_tokens WHERE expires_at < UTC_TIMESTAMP() - INTERVAL 1 DAY');
+    }
+}
+
+/**
+ * Caps how much one account can write (expenses, budget saves, progress, quiz results...),
+ * so a script with a valid login can't flood the database. Normal use is far below this.
+ */
+function limit_user_writes(array $user): void
+{
+    if (in_array($_SERVER['REQUEST_METHOD'] ?? 'GET', ['POST', 'PUT', 'PATCH', 'DELETE'], true)) {
+        enforce_rate_limit('write:' . $user['id'], 300, 3600, 'You\'ve made a lot of changes in the last hour. Take a short break and try again.');
+    }
 }
 
 /** Stop with 401/403 unless a user (optionally with a given role) is logged in. */

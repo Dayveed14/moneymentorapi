@@ -312,6 +312,39 @@ In Vercel → Project → Settings → Environment Variables: `VITE_API_URL=http
 - Article view counts are fair: one view per reader per article per day (a random id in the browser, or IP + browser
   as a fallback, stored only as a hash). Admins, search engines and link-preview bots aren't counted.
 
+## Monitoring and alerts
+- **Logs:** every event is one JSON line in Render → Logs (`[moneymentor] {"level":"error","msg":...,"req":"ab12cd34ef56"}`).
+  Every response carries an `X-Request-Id`, and error messages show it ("ref ab12cd34ef56"): search the logs for it.
+  Query strings are never logged (they can hold secrets).
+- **Email alerts** go to `ALERT_EMAIL` (or `ADMIN_EMAIL`) when the API crashes, can't reach the database, or the
+  weekly AI article fails. At most one email per kind of problem an hour.
+- **`/api/health.php?deep=1`** checks the database, schema version, email, images, AI and weekly-job settings and
+  answers 503 if something essential is wrong. It shows only ok/missing, never values.
+- **Daily check:** `.github/workflows/daily-backup.yml` calls the deep health check every night. GitHub emails you
+  when it fails (check GitHub → Settings → Notifications → Actions is on for failed workflows).
+
+## Backups
+TiDB Cloud's free plan keeps its own backups for **1 day only**, so the API repo backs itself up:
+`.github/workflows/daily-backup.yml` runs at 02:30 Lagos time and
+1. dumps the database (all tables, images included),
+2. **restores the dump into a fresh MySQL server and compares tables and row counts**, so every backup is proven to restore,
+3. encrypts it with your passphrase (AES-256) and keeps it for 30 days under Actions → the run → Artifacts.
+
+**Setup:** GitHub repo → Settings → Secrets and variables → Actions → add `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`,
+`DB_PASS` (same as Render) and `BACKUP_PASSPHRASE` (long; keep it in a password manager: without it no one,
+including you, can open a backup). Then Actions → *Daily backup and health check* → *Run workflow* to test it.
+
+**Restoring** (practise this once, then every few months):
+1. Actions → a successful run → download the artifact and unzip it (`moneymentor-YYYY-MM-DD.sql.gz.gpg`).
+2. Decrypt in **Git Bash** (comes with Git for Windows):
+   `gpg --decrypt moneymentor-YYYY-MM-DD.sql.gz.gpg > backup.sql.gz` (it asks for the passphrase), then `gunzip backup.sql.gz`.
+3. Load it into an **empty** database: a new TiDB Cloud instance (then change `DB_*` on Render), or locally to inspect:
+   `C:\xampp\mysql\bin\mysql.exe -u root moneymentor_restore < backup.sql`.
+Never load a backup over the live database without making a fresh backup first.
+
+## Tests
+`tests/` holds about 200 automated checks (API, security, AI). See `tests/README.md` to run them on your PC before deploying.
+
 ## Good to know
 - **Images live on Cloudinary**, never on Render's disk, which is wiped on each deploy and restart.
 - **Free Render services sleep when idle.** The first request after a quiet spell can take a while; later ones are fast.
@@ -320,6 +353,10 @@ In Vercel → Project → Settings → Environment Variables: `VITE_API_URL=http
 - **Changing or resetting a password signs out every other device**: each account has a token version that the
   change bumps, so older tokens stop working (no clock comparison, so it's reliable across servers).
 - **Logins are rate-limited** per email + IP (5 tries / 15 min) and per account (20 tries / hour).
+- **Logging out ends the session on the server** (the token is revoked at once); Settings → *Log out of all devices* ends every session.
+- **Rate limits use the visitor's real IP** from Cloudflare's `True-Client-IP` / `CF-Connecting-IP` (Render sits behind
+  Cloudflare). `X-Forwarded-For` is not trusted first, because Render passes on whatever a visitor sends.
+- **Each account can make up to 300 changes an hour** (expenses, budget, progress, quizzes), far above normal use, so a script can't flood the database.
 - **Link previews:** shares point at `/api/share.php?...` so WhatsApp shows a title, summary and image. The default image is the frontend's `public/og-image.png`.
 - **For your research:** Admin → Learning & quizzes → *Research data (CSV)* exports one anonymous row per learner (no names or emails): first and latest knowledge-check scores overall and per topic, days between, lessons completed and quizzes passed.
 

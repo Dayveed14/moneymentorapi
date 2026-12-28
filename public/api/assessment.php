@@ -9,6 +9,7 @@ require_once __DIR__ . '/../../src/modules.php';
 
 require_method('GET', 'POST');
 $user = require_user();
+limit_user_writes($user);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $in = input_json();
@@ -36,7 +37,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $order = array_values(array_filter((array) ($path['modules'] ?? []), fn ($m) => is_string($m) && valid_module($m)));
     $keyLessons = [];
     foreach ((array) ($path['key_lessons'] ?? []) as $kl) {
-        if (is_array($kl) && valid_lesson((string) ($kl['module'] ?? ''), (string) ($kl['lesson'] ?? ''))) {
+        if (is_array($kl) && valid_lesson(as_text($kl['module'] ?? ''), as_text($kl['lesson'] ?? ''))) {
             $keyLessons[] = ['module' => $kl['module'], 'lesson' => $kl['lesson']];
         }
     }

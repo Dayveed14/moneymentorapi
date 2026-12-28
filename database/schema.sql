@@ -229,3 +229,10 @@ CREATE TABLE IF NOT EXISTS article_views (
   PRIMARY KEY (article_id, visitor, day),
   KEY idx_article_views_day (day)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Tokens that were logged out before they expired (only the token's random id is kept)
+CREATE TABLE IF NOT EXISTS revoked_tokens (
+  jti CHAR(32) PRIMARY KEY,
+  expires_at DATETIME NOT NULL,
+  KEY idx_revoked_expires (expires_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

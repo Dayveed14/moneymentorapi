@@ -60,7 +60,7 @@ function store_uploaded_image(array $file): array
     try {
         return store_image_file($file['tmp_name'], $mime);
     } catch (Throwable $e) {
-        error_log('[moneymentor] ' . $e->getMessage());
+        log_event('error', '' . $e->getMessage());
         fail('The image couldn\'t be uploaded right now. Please try again in a moment.', 502);
     }
 }
@@ -123,7 +123,7 @@ function count_article_view(int $articleId): bool
     if (is_bot_request()) {
         return false;
     }
-    $given = (string) ($_GET['visitor'] ?? '');
+    $given = as_text($_GET['visitor'] ?? '');
     $source = preg_match('/^[a-zA-Z0-9-]{16,64}$/', $given)
         ? 'v:' . $given
         : 'ip:' . client_ip() . '|' . ($_SERVER['HTTP_USER_AGENT'] ?? '');

@@ -1,6 +1,10 @@
 <?php
 declare(strict_types=1);
 
+require_once __DIR__ . '/env.php';
+require_once __DIR__ . '/http.php';
+require_once __DIR__ . '/log.php';
+
 /*
  * Sending email over an HTTP API (Render's free plan blocks SMTP ports).
  *
@@ -133,7 +137,7 @@ function send_mail(string $to, string $subject, string $html, string $text, arra
     curl_close($ch);
 
     if ($body === false || $status >= 300) {
-        error_log("[moneymentor] mail via $driver to $to failed: " . ($err ?: "HTTP $status " . substr((string) $body, 0, 300)));
+        log_event('error', "mail via $driver to $to failed: " . ($err ?: "HTTP $status " . substr((string) $body, 0, 300)));
         return false;
     }
     return true;

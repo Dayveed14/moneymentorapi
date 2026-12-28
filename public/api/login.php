@@ -6,7 +6,7 @@ require_once __DIR__ . '/../../src/bootstrap.php';
 require_method('POST');
 $in = input_json();
 $email = strtolower(str_field($in, 'email', 190));
-$password = (string) ($in['password'] ?? '');
+$password = as_text($in['password'] ?? '');
 
 if ($email === '' || $password === '') {
     fail('Enter your email and password.');

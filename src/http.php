@@ -53,6 +53,12 @@ function input_json(): array
 }
 
 /** Trimmed string field from an array, never null. */
+/** Text from a request value as-is (no trimming, for passwords); lists/objects become ''. */
+function as_text(mixed $value): string
+{
+    return is_string($value) || is_int($value) || is_float($value) ? (string) $value : '';
+}
+
 function str_field(array $src, string $key, int $maxLen = 10000): string
 {
     $value = $src[$key] ?? '';
@@ -68,13 +74,38 @@ function int_query(string $key, int $default, int $min, int $max): int
     return $value === false || $value === null ? $default : max($min, min($max, $value));
 }
 
+/**
+ * The visitor's real IP, used for rate limits.
+ * On Render, Cloudflare sits in front and sets True-Client-IP / CF-Connecting-IP, which a
+ * visitor can't fake. X-Forwarded-For is NOT trusted first: Render's proxy keeps whatever the
+ * visitor sent and only appends to it, so a script could pick a new IP for every request.
+ * TRUST_PROXY=false (e.g. a server with no proxy in front) uses the connection's own address.
+ */
 function client_ip(): string
 {
-    // Render (and most hosts) sit behind a proxy that sets X-Forwarded-For
-    if (env_bool('TRUST_PROXY', true) && !empty($_SERVER['HTTP_X_FORWARDED_FOR'])) {
-        return trim(explode(',', $_SERVER['HTTP_X_FORWARDED_FOR'])[0]);
+    $remote = $_SERVER['REMOTE_ADDR'] ?? '0.0.0.0';
+    if (!env_bool('TRUST_PROXY', true)) {
+        return $remote;
     }
-    return $_SERVER['REMOTE_ADDR'] ?? '0.0.0.0';
+    foreach (['HTTP_TRUE_CLIENT_IP', 'HTTP_CF_CONNECTING_IP'] as $h) {
+        $ip = trim((string) ($_SERVER[$h] ?? ''));
+        if ($ip !== '' && filter_var($ip, FILTER_VALIDATE_IP)) {
+            return $ip;
+        }
+    }
+    // A direct connection from a public address: that address can't be faked, use it
+    if (filter_var($remote, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) {
+        return $remote;
+    }
+    // Behind some other proxy with no Cloudflare header: the proxy's own entry is the last one
+    if (!empty($_SERVER['HTTP_X_FORWARDED_FOR'])) {
+        $parts = array_map('trim', explode(',', $_SERVER['HTTP_X_FORWARDED_FOR']));
+        $last = end($parts);
+        if ($last && filter_var($last, FILTER_VALIDATE_IP)) {
+            return $last;
+        }
+    }
+    return $remote;
 }
 
 function valid_email(string $email): bool

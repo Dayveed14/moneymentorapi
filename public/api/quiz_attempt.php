@@ -6,6 +6,7 @@ require_once __DIR__ . '/../../src/modules.php';
 
 require_method('POST');
 $user = require_user();
+limit_user_writes($user);
 $in = input_json();
 $module = str_field($in, 'module', 40);
 $score = filter_var($in['score'] ?? null, FILTER_VALIDATE_INT);

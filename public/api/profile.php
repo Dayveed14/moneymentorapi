@@ -22,8 +22,8 @@ if ($action === 'update_name') {
 
 if ($action === 'change_password') {
     enforce_rate_limit('pwchange:' . $user['id'], 5, 900, 'Too many attempts. Wait 15 minutes and try again.');
-    $current = (string) ($in['current_password'] ?? '');
-    $new = (string) ($in['new_password'] ?? '');
+    $current = as_text($in['current_password'] ?? '');
+    $new = as_text($in['new_password'] ?? '');
 
     $stmt = db()->prepare('SELECT password FROM users WHERE id = ?');
     $stmt->execute([$user['id']]);

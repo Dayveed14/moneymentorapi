@@ -31,7 +31,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($action === 'create') {
         $name = str_field($in, 'name', 120);
         $email = strtolower(str_field($in, 'email', 190));
-        $password = (string) ($in['password'] ?? '');
+        $password = as_text($in['password'] ?? '');
         $role = str_field($in, 'role', 10) ?: 'user';
         if (mb_strlen($name) < 2) {
             fail('Enter the person\'s full name.');
@@ -72,7 +72,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     if ($action === 'reset_password') {
-        $password = (string) ($in['password'] ?? '');
+        $password = as_text($in['password'] ?? '');
         $checkPassword($password);
         $pdo->prepare('UPDATE users SET password = ?, password_changed_at = UTC_TIMESTAMP(), token_version = token_version + 1 WHERE id = ?')->execute([password_hash($password, PASSWORD_DEFAULT), $id]);
         json_out(['success' => true, 'message' => "Password reset for {$target['name']}. Share it with them securely."]);

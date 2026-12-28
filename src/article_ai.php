@@ -199,9 +199,9 @@ function ai_article_ideas(): array
         . "Avoid these existing articles:\n- " . implode("\n- ", $titles ?: ['(none yet)']), 1500);
 
     return array_values(array_filter(array_map(fn ($i) => [
-        'topic' => mb_substr(trim((string) ($i['topic'] ?? '')), 0, 120),
+        'topic' => mb_substr(trim(as_text($i['topic'] ?? '')), 0, 120),
         'category' => in_array($i['category'] ?? '', ARTICLE_CATEGORIES, true) ? $i['category'] : 'Financial Planning',
-        'why' => mb_substr(trim((string) ($i['why'] ?? '')), 0, 200),
+        'why' => mb_substr(trim(as_text($i['why'] ?? '')), 0, 200),
     ], $input['ideas'] ?? []), fn ($i) => $i['topic'] !== ''));
 }
 
@@ -236,9 +236,9 @@ function ai_write_article(string $topic = '', string $category = ''): array
         'required' => ['title', 'summary', 'category', 'body', 'image_queries', 'fact_check_notes'],
     ], $ask);
 
-    $title = trim((string) ($a['title'] ?? ''));
-    $summary = trim((string) ($a['summary'] ?? ''));
-    $body = trim(str_replace("\r\n", "\n", (string) ($a['body'] ?? '')));
+    $title = trim(as_text($a['title'] ?? ''));
+    $summary = trim(as_text($a['summary'] ?? ''));
+    $body = trim(str_replace("\r\n", "\n", as_text($a['body'] ?? '')));
     if ($title === '' || $summary === '' || mb_strlen($body) < 400) {
         throw new RuntimeException('The AI draft was incomplete. Try again.');
     }
@@ -267,7 +267,7 @@ function save_article_with_photo(array $a, ?int $authorId, string $status, bool 
         try {
             $photo = article_photo(array_merge($a['image_queries'] ?? [], [$a['category'] . ' money', 'money']));
         } catch (Throwable $e) {
-            error_log('[moneymentor] photo: ' . $e->getMessage());
+            log_event('error', 'photo: ' . $e->getMessage());
         }
     }
     try {

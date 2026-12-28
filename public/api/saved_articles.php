@@ -8,6 +8,7 @@ require_once __DIR__ . '/../../src/articles.php';
 
 require_method('GET', 'POST');
 $user = require_user();
+limit_user_writes($user);
 $pdo = db();
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {

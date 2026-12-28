@@ -1,6 +1,10 @@
 <?php
 declare(strict_types=1);
 
+require_once __DIR__ . '/env.php';
+require_once __DIR__ . '/http.php';
+require_once __DIR__ . '/log.php';
+
 /*
  * Database setup and upgrades, shared by bin/migrate.php (Docker/Render start-up)
  * and by db() on the first request after an update (XAMPP and other hosts that
@@ -8,7 +12,7 @@ declare(strict_types=1);
  *
  * Bump SCHEMA_VERSION whenever schema.sql or the steps below change.
  */
-const SCHEMA_VERSION = '8';
+const SCHEMA_VERSION = '9';
 
 function run_migrations(PDO $pdo, callable $out): void
 {
@@ -214,11 +218,11 @@ function ensure_schema(PDO $pdo): void
             } catch (PDOException) {
             }
             if ($again !== SCHEMA_VERSION) {
-                error_log('[moneymentor] upgrading database to schema version ' . SCHEMA_VERSION);
-                run_migrations($pdo, fn (string $m) => error_log("[moneymentor] migrate: $m"));
+                log_event('info', 'upgrading database to schema version ' . SCHEMA_VERSION);
+                run_migrations($pdo, fn (string $m) => log_event('info', "migrate: $m"));
             }
         } catch (Throwable $e) {
-            error_log('[moneymentor] automatic migration failed: ' . $e->getMessage() . ' (run php bin/migrate.php to see details)');
+            log_event('error', 'automatic migration failed: ' . $e->getMessage() . ' (run php bin/migrate.php to see details)');
             return;
         } finally {
             if ($lock) {

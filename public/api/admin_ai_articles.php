@@ -24,6 +24,9 @@ try {
         if (!ai_enabled()) {
             fail('AI drafting is off. Add GEMINI_API_KEY to the server settings.');
         }
+    }
+    // Every action here calls a paid or rate-limited outside service (Gemini, Pixabay)
+    if (in_array($action, ['ideas', 'draft', 'new_photo'], true)) {
         enforce_rate_limit('ai:' . $admin['id'], 30, 3600, 'That\'s a lot of AI requests in an hour. Try again later.');
     }
 
@@ -66,7 +69,7 @@ try {
         json_out(['success' => true, 'message' => 'Photo updated.', 'image_path' => $photo['path'], 'image_credit' => $photo['credit'], 'image_credit_url' => $photo['credit_url']]);
     }
 } catch (RuntimeException $e) {
-    error_log('[moneymentor] ' . $e->getMessage());
+    log_event('warning', 'AI request failed: ' . $e->getMessage());
     fail($e->getMessage(), 502);
 }
 

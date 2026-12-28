@@ -60,17 +60,17 @@ function pixabay_find(string $query, array $skipUrls = []): ?array
         throw new RuntimeException("Pixabay search failed (HTTP $status)");
     }
     foreach (json_decode($body, true)['hits'] ?? [] as $h) {
-        $page = (string) ($h['pageURL'] ?? '');
+        $page = as_text($h['pageURL'] ?? '');
         if (empty($h['largeImageURL']) || in_array($page, $skipUrls, true)) {
             continue;
         }
-        $user = (string) ($h['user'] ?? 'Pixabay');
+        $user = as_text($h['user'] ?? 'Pixabay');
         return [
             'image_url' => $h['largeImageURL'],
             'photographer' => $user,
             'photographer_url' => isset($h['user_id']) ? "https://pixabay.com/users/{$user}-{$h['user_id']}/" : 'https://pixabay.com',
             'page_url' => $page,
-            'alt' => (string) ($h['tags'] ?? ''),
+            'alt' => as_text($h['tags'] ?? ''),
         ];
     }
     return null;
@@ -101,10 +101,10 @@ function pexels_find(string $query, array $skipUrls = []): ?array
         }
         return [
             'image_url' => $p['src']['large2x'],
-            'photographer' => (string) ($p['photographer'] ?? 'Pexels'),
-            'photographer_url' => (string) ($p['photographer_url'] ?? 'https://www.pexels.com'),
-            'page_url' => (string) ($p['url'] ?? ''),
-            'alt' => (string) ($p['alt'] ?? ''),
+            'photographer' => as_text($p['photographer'] ?? 'Pexels'),
+            'photographer_url' => as_text($p['photographer_url'] ?? 'https://www.pexels.com'),
+            'page_url' => as_text($p['url'] ?? ''),
+            'alt' => as_text($p['alt'] ?? ''),
         ];
     }
     return null;

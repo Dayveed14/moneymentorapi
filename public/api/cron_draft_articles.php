@@ -11,7 +11,7 @@ require_once __DIR__ . '/../../src/ai_drafts.php';
 
 require_method('GET', 'POST');
 $secret = (string) env('CRON_SECRET', '');
-$given = (string) ($_GET['key'] ?? $_SERVER['HTTP_X_CRON_KEY'] ?? '');
+$given = as_text($_GET['key'] ?? $_SERVER['HTTP_X_CRON_KEY'] ?? '');
 if (strlen($secret) < 16 || !hash_equals($secret, $given)) {
     fail('Not found.', 404);
 }
@@ -53,9 +53,10 @@ if (function_exists('fastcgi_finish_request')) {
 }
 
 try {
-    run_scheduled_drafts($count, fn ($m) => error_log("[moneymentor] weekly drafts: $m"));
+    run_scheduled_drafts($count, fn ($m) => log_event('info', "weekly drafts: $m"));
 } catch (Throwable $e) {
     // Let the next weekly run try again
     $pdo->prepare("DELETE FROM app_meta WHERE name = 'cron_drafts_last'")->execute();
-    error_log('[moneymentor] weekly drafts failed: ' . $e->getMessage());
+    log_event('error', 'weekly drafts failed: ' . $e->getMessage());
+    alert_admins('weekly-drafts', 'This week\'s AI article failed', $e->getMessage() . "\n\nIt will try again next Monday, or run it now from GitHub → Actions → Weekly article draft (force = 1).");
 }

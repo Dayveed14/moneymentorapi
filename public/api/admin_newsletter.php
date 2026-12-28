@@ -20,6 +20,7 @@ $html = text_to_html($body) . mail_button(frontend_url(), 'Visit MoneyMentor');
 $text = $body . "\n\n" . frontend_url();
 
 if ($action === 'test') {
+    enforce_rate_limit('newsletter-test:' . $admin['id'], 20, 3600, 'That\'s a lot of test emails in an hour. Wait a little.');
     $ok = send_mail($admin['email'], "[Test] $subject", mail_layout($subject, $html), $text);
     $ok ? json_out(['success' => true, 'message' => "Test sent to {$admin['email']}" . (mail_enabled() ? '.' : ' (test mode: written to the mail log).')])
         : fail('The test email could not be sent. Check the mail settings.', 502);

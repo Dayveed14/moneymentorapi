@@ -6,7 +6,7 @@ require_once __DIR__ . '/../../src/bootstrap.php';
 require_method('POST');
 $in = input_json();
 $token = str_field($in, 'token', 100);
-$password = (string) ($in['password'] ?? '');
+$password = as_text($in['password'] ?? '');
 
 enforce_rate_limit('reset:' . client_ip(), 20, 3600, 'Too many attempts. Try again later.');
 

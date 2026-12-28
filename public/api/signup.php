@@ -8,8 +8,8 @@ $in = input_json();
 $first = str_field($in, 'firstName', 60);
 $last = str_field($in, 'lastName', 60);
 $email = strtolower(str_field($in, 'email', 190));
-$password = (string) ($in['password'] ?? '');
-$confirm = (string) ($in['confirmPassword'] ?? '');
+$password = as_text($in['password'] ?? '');
+$confirm = as_text($in['confirmPassword'] ?? '');
 
 if ($first === '' || $last === '' || $email === '' || $password === '') {
     fail('Fill in every field to create your account.');

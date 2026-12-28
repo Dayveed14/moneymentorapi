@@ -1,6 +1,10 @@
 <?php
 declare(strict_types=1);
 
+require_once __DIR__ . '/env.php';
+require_once __DIR__ . '/http.php';
+require_once __DIR__ . '/log.php';
+
 function db(): PDO
 {
     static $pdo = null;
@@ -26,7 +30,7 @@ function db(): PDO
     if (env_bool('DB_SSL')) {
         $ca = ca_bundle();
         if ($ca === null) {
-            error_log('[moneymentor] DB_SSL is on but no CA bundle was found — set CA_BUNDLE in .env');
+            log_event('error', 'DB_SSL is on but no CA bundle was found — set CA_BUNDLE in .env');
         }
         $options[PDO::MYSQL_ATTR_SSL_CA] = $ca ?? '';
         $options[PDO::MYSQL_ATTR_SSL_VERIFY_SERVER_CERT] = env_bool('DB_SSL_VERIFY', true);
@@ -36,7 +40,8 @@ function db(): PDO
         $pdo = new PDO($dsn, env('DB_USER', 'root'), env('DB_PASS', ''), $options);
         $pdo->exec("SET time_zone = '+00:00'"); // store and compare all times in UTC
     } catch (PDOException $e) {
-        error_log('[moneymentor] DB connection failed: ' . $e->getMessage());
+        log_event('critical', 'DB connection failed: ' . $e->getMessage());
+        alert_admins('db-down', 'The API cannot reach the database', $e->getMessage() . "\n\nCheck TiDB Cloud (is the instance up, or over its free quota?) and the DB_* settings on Render.");
         fail('The service is temporarily unavailable. Please try again shortly.', 503);
     }
 

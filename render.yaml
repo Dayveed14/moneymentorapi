@@ -31,6 +31,8 @@ services:
         sync: false
       - key: ADMIN_PASSWORD
         sync: false
+      - key: ALERT_EMAIL       # optional: where problem alerts go (defaults to ADMIN_EMAIL)
+        sync: false
       - key: FRONTEND_URL      # used for links in emails and the sitemap
         value: https://moneymentorng.com
       - key: MAIL_DRIVER
