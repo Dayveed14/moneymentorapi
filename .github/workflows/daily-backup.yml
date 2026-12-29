@@ -2,7 +2,7 @@
 # GitHub emails you when a run fails (Settings → Notifications → Actions: failed workflows).
 #
 # Repo → Settings → Secrets and variables → Actions → add these secrets:
-#   DB_HOST, DB_PORT, DB_NAME, DB_USER, DB_PASS   same values as on Render
+#   DB_HOST, DB_PORT, DB_NAME, DB_USER, DB_PASS   same values as on Render (DB_PASSWORD also works)
 #   BACKUP_PASSPHRASE   a long passphrase you keep somewhere safe (password manager).
 #                       Without it a backup can't be opened, by anyone, including you.
 #   API_URL             already added for the weekly article job
@@ -30,7 +30,8 @@ jobs:
           --health-cmd="mysqladmin ping -h 127.0.0.1 -prestore-test-only"
           --health-interval=5s --health-timeout=5s --health-retries=30
     env:
-      MYSQL_PWD: ${{ secrets.DB_PASS }}
+      # DB_PASS (as on Render), or DB_PASSWORD if you named the secret that way
+      MYSQL_PWD: ${{ secrets.DB_PASS || secrets.DB_PASSWORD }}
       DB_HOST: ${{ secrets.DB_HOST }}
       DB_PORT: ${{ secrets.DB_PORT }}
       DB_NAME: ${{ secrets.DB_NAME }}
@@ -38,44 +39,67 @@ jobs:
     steps:
       - name: Check settings
         run: |
-          for v in DB_HOST DB_PORT DB_NAME DB_USER; do [ -n "${!v}" ] || { echo "Secret $v is missing"; exit 1; }; done
+          for v in DB_HOST DB_PORT DB_NAME DB_USER; do [ -n "${!v}" ] || { echo "::error::Secret $v is missing or empty"; exit 1; }; done
+          [ -n "$MYSQL_PWD" ] || { echo "::error::Secret DB_PASS is missing or empty (Settings > Secrets and variables > Actions > Repository secrets)"; exit 1; }
+          echo "Connecting as $DB_USER to $DB_HOST:$DB_PORT, database $DB_NAME"
           [ -n "${{ secrets.BACKUP_PASSPHRASE }}" ] || { echo "Secret BACKUP_PASSPHRASE is missing"; exit 1; }
 
       - name: Dump the database
         run: |
           SSL="--ssl-mode=VERIFY_IDENTITY --ssl-ca=/etc/ssl/certs/ca-certificates.crt"
+          q() { mysql $SSL -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" -N -B -e "$1"; }
+          # The table list comes from the database itself and is passed to mysqldump by name:
+          # left to discover tables on its own, mysqldump can find none on TiDB and write an
+          # empty dump that still "succeeds".
+          q "SELECT table_name FROM information_schema.tables WHERE table_schema = '$DB_NAME' AND table_type = 'BASE TABLE' ORDER BY table_name" > tables.txt
+          echo "Tables in $DB_NAME: $(wc -l < tables.txt)"
+          [ -s tables.txt ] || { echo "::error::No tables found in database '$DB_NAME'. Check the DB_NAME secret (it must match Render's DB_NAME exactly)."; exit 1; }
           # Row counts before the dump, to compare after restoring
-          mysql $SSL -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" -N -e "
-            SELECT 'tables', COUNT(*) FROM information_schema.tables WHERE table_schema = '$DB_NAME';
-            SELECT 'users', COUNT(*) FROM \`$DB_NAME\`.users;
-            SELECT 'articles', COUNT(*) FROM \`$DB_NAME\`.articles;" > source_counts.txt
+          : > source_counts.txt
+          while read -r t; do echo -e "$t\t$(q "SELECT COUNT(*) FROM \`$DB_NAME\`.\`$t\`")" >> source_counts.txt; done < tables.txt
           cat source_counts.txt
           mysqldump $SSL -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" \
             --single-transaction --skip-lock-tables --no-tablespaces --set-gtid-purged=OFF \
             --column-statistics=0 --hex-blob --default-character-set=utf8mb4 \
-            "$DB_NAME" | gzip -9 > backup.sql.gz
+            "$DB_NAME" $(tr '\n' ' ' < tables.txt) | gzip -9 > backup.sql.gz
           echo "Backup size: $(du -h backup.sql.gz | cut -f1)"
-          [ "$(gzip -cd backup.sql.gz | head -c 100 | wc -c)" -gt 0 ] || { echo "Empty backup"; exit 1; }
+          # Every table must be in the dump (read the whole file once; "grep -q" would stop early
+          # and, with pipefail, make a good dump look broken)
+          gzip -cd backup.sql.gz | sed -n 's/^CREATE TABLE `\([^`]*\)`.*/\1/p' | sort > dumped.txt
+          missing=0
+          while read -r t; do
+            grep -qxF "$t" dumped.txt || { echo "::error::Table $t is missing from the dump"; missing=1; }
+          done < tables.txt
+          [ "$missing" = 0 ] || exit 1
+          echo "All $(wc -l < tables.txt) tables are in the dump."
 
       - name: Prove it restores
         env:
           MYSQL_PWD: restore-test-only
         run: |
           gzip -cd backup.sql.gz | mysql -h 127.0.0.1 -P 3306 -u root restore_test
-          mysql -h 127.0.0.1 -P 3306 -u root -N -e "
-            SELECT 'tables', COUNT(*) FROM information_schema.tables WHERE table_schema = 'restore_test';
-            SELECT 'users', COUNT(*) FROM restore_test.users;
-            SELECT 'articles', COUNT(*) FROM restore_test.articles;" > restored_counts.txt
-          cat restored_counts.txt
-          # Tables must match exactly; rows may differ slightly if someone signed up during the dump
+          : > restored_counts.txt
+          while read -r t; do
+            echo -e "$t\t$(mysql -h 127.0.0.1 -P 3306 -u root -N -B -e "SELECT COUNT(*) FROM restore_test.\`$t\`" 2>/dev/null || echo MISSING)" >> restored_counts.txt
+          done < tables.txt
+          # Every table must be back; rows may differ slightly if someone used the site during the dump
           python3 - <<'PY'
-          src = dict(l.split('\t') for l in open('source_counts.txt').read().split('\n') if l)
-          got = dict(l.split('\t') for l in open('restored_counts.txt').read().split('\n') if l)
-          assert src['tables'] == got['tables'], f"table count differs: {src['tables']} vs {got['tables']}"
-          for t in ('users', 'articles'):
-              s, g = int(src[t]), int(got[t])
-              assert g >= s * 0.99 and (s == 0 or g > 0), f"{t}: {s} in database, {g} restored"
-          print('Restore check passed:', got)
+          src = dict(l.split('\t') for l in open('source_counts.txt').read().splitlines() if l)
+          got = dict(l.split('\t') for l in open('restored_counts.txt').read().splitlines() if l)
+          busy = {'rate_limits', 'article_views', 'revoked_tokens', 'app_meta'}  # change every minute
+          problems = []
+          for t, n in src.items():
+              g = got.get(t, 'MISSING')
+              if g == 'MISSING':
+                  problems.append(f'{t}: not restored')
+              elif t not in busy and int(g) < int(n) * 0.99:
+                  problems.append(f'{t}: {n} rows in the database, {g} restored')
+          print(f"{'table':28} {'database':>10} {'restored':>10}")
+          for t in sorted(src):
+              print(f"{t:28} {src[t]:>10} {got.get(t, 'MISSING'):>10}")
+          if problems:
+              raise SystemExit('Restore check FAILED:\n  ' + '\n  '.join(problems))
+          print(f'Restore check passed: all {len(src)} tables restored.')
           PY
 
       - name: Encrypt
