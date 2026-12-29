@@ -15,6 +15,12 @@ on:
     - cron: "30 1 * * *" # 01:30 UTC = 02:30 in Lagos
   workflow_dispatch:
 
+# "shell: bash" turns on pipefail: without it, a failing mysqldump piped into gzip
+# goes unnoticed and an empty backup looks like a success.
+defaults:
+  run:
+    shell: bash
+
 jobs:
   backup:
     runs-on: ubuntu-latest
@@ -58,8 +64,11 @@ jobs:
           : > source_counts.txt
           while read -r t; do echo -e "$t\t$(q "SELECT COUNT(*) FROM \`$DB_NAME\`.\`$t\`")" >> source_counts.txt; done < tables.txt
           cat source_counts.txt
+          # No --single-transaction: it uses SAVEPOINTs, which TiDB doesn't support
+          # ("SAVEPOINT sp does not exist"). The dump runs at 02:30 when the site is quiet;
+          # the restore check below allows for a row or two written during the dump.
           mysqldump $SSL -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" \
-            --single-transaction --skip-lock-tables --no-tablespaces --set-gtid-purged=OFF \
+            --skip-lock-tables --no-tablespaces --set-gtid-purged=OFF \
             --column-statistics=0 --hex-blob --default-character-set=utf8mb4 \
             "$DB_NAME" $(tr '\n' ' ' < tables.txt) | gzip -9 > backup.sql.gz
           echo "Backup size: $(du -h backup.sql.gz | cut -f1)"
